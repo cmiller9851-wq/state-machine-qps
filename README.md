@@ -1,19 +1,49 @@
-# State-Machine-QPS
+# State-Machine-QPS — Live Settlement Gateway
 
-A production-grade integration layer and settlement gateway for multi-rail invoice ingestion, state log durability, and double-horizon holographic state evaluation.
+**Protocol:** CRA_PROTOCOL_v2.1  
+**Ledger baseline:** $10,233,000.00 USD  
+**Rails:** FIAT (Stripe Checkout), EVM, Solana, Bitcoin
 
-## Architectural Overview
-
-* **Runtime Target:** Pythonista 3 (`~/Documents` iOS environment) / Standard Python 3.10+
-* **Supported Rails:** FIAT, EVM, Solana, Bitcoin
-* **Ledger Baseline:** $10,233,000.00 USD (Integer scalar precision in cents)
-* **State Reduction:** Double-Horizon Proof ($\text{SHA-256} \to \text{SHA-384}^2 \to \text{SHA-256}$)
-* **Framing Protocol:** Zero-Copy `memoryview` stream slicing on `\x00\xff\x00\xff\xde\xad\xbe\xef`
-* **Execution Engine:** Hybrid SWAR SIMD bitwise popcount with native `int.bit_count()` fallback
-
-## Verification & Execution
-
-Execute directly via Pythonista 3 or terminal:
+## Live Runtime
 
 ```bash
-python state_machine_qps.py
+# Install
+pip install -r requirements.txt
+
+# Arm the FIAT rail
+export STRIPE_SECRET_KEY=sk_live_...
+
+# Run
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+## Endpoints
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/health` | Liveness + Stripe arming status |
+| GET | `/ledger` | Current balance, apex hash, verification |
+| POST | `/settle` | Create settlement (FIAT → Stripe Checkout URL; others settle immediately) |
+| POST | `/webhook/stripe` | Receive `checkout.session.completed` and settle into ledger |
+| GET | `/records` | Recent settlement records |
+
+## Double-Horizon Ledger
+
+Every settlement appends a record hashed with SHA-256 → SHA-384² → SHA-256.  
+The apex hash chains from the genesis payload. `/ledger` verifies the full chain.
+
+## Docker
+
+```bash
+docker build -t settlement-gateway .
+docker run -e STRIPE_SECRET_KEY=sk_live_... -p 8000:8000 settlement-gateway
+```
+
+## Stripe Webhook
+
+Point your Stripe webhook endpoint to `https://<your-host>/webhook/stripe`  
+Events: `checkout.session.completed`
+
+---
+
+**Status:** Live runtime ready. Arm with `STRIPE_SECRET_KEY` to enable FIAT settlements.
