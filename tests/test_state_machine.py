@@ -29,5 +29,18 @@ class TestStateMachineQPS(unittest.TestCase):
         self.assertTrue(valid)
         self.assertEqual(verified_balance, self.gateway.current_balance_cents)
 
+    def test_rejects_negative_duplicate_and_nonint(self):
+        for amt in (-1, 0, 1.5, True, "100"):
+            payload = json.dumps({"invoice_id": f"BAD-{amt}", "rail": "FIAT", "amount_cents": amt}).encode()
+            self.assertIn("error", self.gateway.process_framed_payload(payload)[0])
+        payload = json.dumps({"invoice_id": "DUP-1", "rail": "FIAT", "amount_cents": 100}).encode()
+        self.assertNotIn("error", self.gateway.process_framed_payload(payload)[0])
+        self.assertIn("error", self.gateway.process_framed_payload(payload)[0])
+
+    def test_no_import_time_rmtree(self):
+        import pathlib
+        src = pathlib.Path(__file__).resolve().parents[1].joinpath("state_machine_qps.py").read_text()
+        self.assertNotIn("rmtree", src)
+
 if __name__ == "__main__":
     unittest.main()
