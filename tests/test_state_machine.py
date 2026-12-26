@@ -42,5 +42,12 @@ class TestStateMachineQPS(unittest.TestCase):
         src = pathlib.Path(__file__).resolve().parents[1].joinpath("state_machine_qps.py").read_text()
         self.assertNotIn("rmtree", src)
 
+    def test_offline_demo_replays_its_own_snapshot(self):
+        import pathlib
+        import runpy
+        demo = runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1] / "state_machine_qps.py"), run_name="__main__")
+        self.assertTrue(demo["valid"])
+        self.assertEqual(demo["verified_balance"], demo["gateway"].current_balance_cents)
+
 if __name__ == "__main__":
     unittest.main()

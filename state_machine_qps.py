@@ -192,7 +192,6 @@ if __name__ == "__main__":
 
     snapshot = [
         {"invoice_id": st.invoice_id, "rail": st.rail, "amount_cents": st.amount_cents, "timestamp": st.timestamp}
-        for st.state_log in [gateway.state_log]
-        for st in st.state_log
+        for st in gateway.state_log
     ]
     valid, verified_hash, verified_balance = gateway.evaluate_holographic_state(snapshot)

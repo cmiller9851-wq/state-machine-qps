@@ -1,10 +1,14 @@
- name: Deploy Fintech State Machine Pipeline
+name: Deploy Fintech State Machine Pipeline
 
 on:
-  push:
-    branches:
-      - main
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: Exact reviewed main commit SHA
+        required: true
+        type: string
 
 env:
   AWS_REGION: us-east-1
@@ -12,7 +16,6 @@ env:
   IMAGE_TAG: ${{ github.sha }}
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
@@ -21,7 +24,18 @@ jobs:
     name: Code Quality & Tests
     steps:
       - uses: actions/checkout@v4
-      
+
+      - name: Verify explicit release candidate and infrastructure
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_SHA" = "$APPROVED_SHA"
+          test -f terraform/main.tf
+          test -d tests
+
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
@@ -39,15 +53,14 @@ jobs:
         run: ruff format --check . || true
       
       - name: Run tests
-        run: pytest tests/ -v --cov=. --cov-report=xml || true
+        run: pytest tests/ -v --cov=. --cov-report=xml
       
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-        with:
-          files: ./coverage.xml
-        continue-on-error: true
-
   build-and-push:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.approved_sha
+    permissions:
+      id-token: write
+      contents: read
+    environment: production
     needs: quality-gate
     runs-on: ubuntu-latest
     name: Build & Push Docker Image
@@ -81,6 +94,11 @@ jobs:
         run: echo "image-uri=${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}" >> $GITHUB_OUTPUT
 
   deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.approved_sha
+    permissions:
+      id-token: write
+      contents: read
+    environment: production
     needs: build-and-push
     runs-on: ubuntu-latest
     name: Deploy to ECS Fargate
